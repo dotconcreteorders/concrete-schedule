@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concrete Section Daily Schedule</title>
+  <link rel="icon" href="data:,">
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="app-brand">
+      <h1>Concrete Section Daily Schedule</h1>
+      <div class="subtitle">DMF-16 Order Intake &amp; Daily Assignment Sheet <span id="mode-badge" class="mode-badge"></span></div>
+    </div>
+    <nav class="app-nav" aria-label="Main navigation">
+      <button type="button" class="nav-btn active" data-view="schedule">Daily Schedule</button>
+      <button type="button" class="nav-btn" data-view="settings">Settings &amp; Roster</button>
+      <button type="button" class="nav-btn" data-view="help">Help / Setup</button>
+    </nav>
+    <div class="header-user no-print" id="header-user">
+      <span id="save-indicator" class="save-indicator"></span>
+      <span id="header-user-email"></span>
+      <button type="button" class="btn btn-sm" id="btn-refresh-data" title="Reload the latest schedule from the shared database">&#8635; Refresh</button>
+      <button type="button" class="btn btn-sm" id="btn-sign-out">Sign Out</button>
+    </div>
+  </header>
+
+  <!-- First-run setup / sign-in screens -->
+  <div id="gate-screen" class="gate-screen" hidden></div>
+
+  <main class="app-main">
+    <div id="status-banner-slot"></div>
+    <div id="remote-change-banner" class="banner banner-warn no-print" hidden>
+      <div>Someone else updated the shared schedule. <button type="button" class="btn btn-xs" id="btn-apply-remote">Load latest</button></div>
+    </div>
+
+    <!-- =========================================================
+         VIEW 1: DAILY SCHEDULE
+         ========================================================= -->
+    <section id="view-schedule" class="view-section active">
+      <div class="toolbar-card no-print">
+        <div class="toolbar-row">
+          <div class="date-controls">
+            <button type="button" class="btn btn-sm" id="btn-prev-day">&larr; Prev</button>
+            <input type="date" id="schedule-date-input" aria-label="Schedule date">
+            <button type="button" class="btn btn-sm" id="btn-next-day">Next &rarr;</button>
+            <button type="button" class="btn btn-sm" id="btn-today">Today</button>
+            <select id="dates-with-data-select" aria-label="Jump to date with data"></select>
+            <span class="date-display" id="schedule-date-display"></span>
+          </div>
+          <div class="action-controls">
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-load-sample">Load Sample</button>
+            <button type="button" class="btn btn-sm" id="btn-export-csv">Export CSV</button>
+            <button type="button" class="btn btn-sm btn-notify" id="btn-notify-staff">Notify / Email Staff</button>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-print-sheet">Print Sheet</button>
+          </div>
+        </div>
+
+        <div class="dropzone" id="excel-dropzone">
+          <div class="dropzone-text">
+            <strong>Import DMF-16 Excel Forms:</strong> Drag &amp; drop <code>.xlsx</code> / <code>.xls</code> files here or pick files. Forwarded emails are imported automatically once email intake is set up.
+          </div>
+          <div class="action-controls">
+            <input type="file" id="excel-file-input" accept=".xlsx,.xls" multiple hidden>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-pick-files">Pick Excel Files</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="conflict-banner-slot" class="no-print"></div>
+
+      <!-- Print-only binder header -->
+      <div class="print-header">
+        <div class="print-header-title">Concrete Section Daily Schedule</div>
+        <div class="print-header-date" id="print-header-date"></div>
+      </div>
+
+      <div class="schedule-wrap">
+        <table class="schedule-table">
+          <thead>
+            <tr>
+              <th class="col-plant">Plant</th>
+              <th class="col-leave">Leave Time</th>
+              <th class="col-orders">Yards / Orders</th>
+              <th class="col-personnel">Personnel</th>
+              <th class="col-vehicle">Vehicle</th>
+            </tr>
+          </thead>
+          <tbody id="schedule-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="bottom-panels">
+        <div class="panel-card">
+          <h2>Comments</h2>
+          <textarea id="day-comments-input" class="comments-textarea" placeholder="Daily notes, dispatch reminders, special instructions..."></textarea>
+          <div id="print-comments-box" class="print-only print-comments-box"></div>
+        </div>
+        <div class="panel-card">
+          <h2>DMF-16 Form Notes</h2>
+          <div id="dmf-notes-list" class="notes-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 2: SETTINGS & ROSTER
+         ========================================================= -->
+    <section id="view-settings" class="view-section">
+      <div class="settings-grid">
+        <!-- Plants -->
+        <div class="panel-card">
+          <h2>Plants</h2>
+          <p style="margin:0 0 8px;color:var(--text-muted);font-size:13px;">
+            Controls the row order, display name, and phone number printed on the daily schedule.
+          </p>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Plant Name</th>
+                <th>Producer</th>
+                <th>Phone</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="settings-plants-tbody"></tbody>
+          </table>
+          <div class="inline-add-row">
+            <input type="text" id="new-plant-name" placeholder="Plant name (e.g. Atlantic - Dover)" style="flex:2;min-width:180px;">
+            <input type="text" id="new-plant-producer" placeholder="Producer" style="flex:1;min-width:130px;">
+            <input type="text" id="new-plant-phone" placeholder="Phone (optional)" style="flex:1;min-width:130px;">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-add-plant">+ Add Plant</button>
+          </div>
+          <div class="bulk-box">
+            <strong>Bulk paste plants</strong> <span style="font-size:12.5px;color:var(--text-muted);">(one per line; optional phone after a comma, e.g. <code>Atlantic - Dover, (302) 555-0140</code>)</span>
+            <textarea id="bulk-plants-text" placeholder="Plant Name, Phone"></textarea>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-bulk-plants">Add Pasted Plants</button>
+          </div>
+        </div>
+
+        <!-- Concrete Roster: Techs & Vehicles -->
+        <div class="settings-two-col">
+          <div class="panel-card">
+            <h2>Concrete Roster &mdash; Technicians</h2>
+            <p style="margin:0 0 8px;color:var(--text-muted);font-size:13px;">
+              Picking a tech on the schedule auto-fills their default vehicle.
+            </p>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Default Vehicle</th>
+                  <th>Email</th>
+                  <th>State Phone</th>
+                  <th>Active</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="settings-techs-tbody"></tbody>
+            </table>
+            <div class="inline-add-row">
+              <input type="text" id="new-tech-name" placeholder="Tech name" style="flex:1;min-width:140px;">
+              <select id="new-tech-vehicle" style="flex:1;min-width:120px;"></select>
+              <input type="email" id="new-tech-email" placeholder="Email (optional)" style="flex:1;min-width:150px;">
+              <input type="text" id="new-tech-phone" placeholder="State phone (optional)" style="flex:1;min-width:130px;">
+              <button type="button" class="btn btn-sm btn-primary" id="btn-add-tech">+ Add Tech</button>
+            </div>
+            <div class="bulk-box">
+              <strong>Bulk paste techs</strong> <span style="font-size:12.5px;color:var(--text-muted);">(one per line: <code>Name</code>, <code>Name, Default Vehicle</code>, or <code>Name, Default Vehicle, Email, Phone</code>. Tab-separated rows copied from Excel also work.)</span>
+              <textarea id="bulk-techs-text" placeholder="Tech Name, Default Vehicle, Email, State Phone"></textarea>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-bulk-techs">Add Pasted Techs</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h2>Concrete Roster &mdash; Vehicles</h2>
+            <p style="margin:0 0 8px;color:var(--text-muted);font-size:13px;">
+              Section trucks/vehicles available in the schedule vehicle dropdown.
+            </p>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Number / Label</th>
+                  <th>Notes</th>
+                  <th>Active</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="settings-vehicles-tbody"></tbody>
+            </table>
+            <div class="inline-add-row">
+              <input type="text" id="new-vehicle-label" placeholder="Vehicle # / label" style="flex:1;min-width:130px;">
+              <input type="text" id="new-vehicle-notes" placeholder="Notes (optional)" style="flex:1;min-width:130px;">
+              <button type="button" class="btn btn-sm btn-primary" id="btn-add-vehicle">+ Add Vehicle</button>
+            </div>
+            <div class="bulk-box">
+              <strong>Bulk paste vehicles</strong> <span style="font-size:12.5px;color:var(--text-muted);">(one per line; optional notes after a comma)</span>
+              <textarea id="bulk-vehicles-text" placeholder="Truck 101, F-250&#10;Truck 102, Utility"></textarea>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-bulk-vehicles">Add Pasted Vehicles</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Email & Notification Settings -->
+        <div class="panel-card" id="email-settings-card">
+          <h2>Email &amp; Notification Settings</h2>
+          <p style="margin:0 0 12px;color:var(--text-muted);font-size:13px;">
+            Everything about where forwarded forms come from and who gets the daily schedule is editable here. Change it any time as mailboxes, staff, or send times change.
+          </p>
+
+          <div class="settings-two-col">
+            <div>
+              <h3>Forwarded Email Intake</h3>
+              <label class="field-label" for="source-mailbox-note">Source / forwarding mailbox note</label>
+              <input type="text" id="source-mailbox-note" style="width:100%;" placeholder="e.g. Orders arrive at DOT_ConcreteOrders@delaware.gov and are forwarded by my Outlook rule">
+              <label class="field-label" for="allowed-forwarders-text" style="margin-top:10px;">Allowed Forwarder / Sender Emails <span style="font-weight:normal;color:var(--text-muted);">(one per line; leave empty to accept any email that reaches the intake address with the secret link. Use <code>@delaware.gov</code> to allow a whole domain.)</span></label>
+              <textarea id="allowed-forwarders-text" class="dist-textarea" placeholder="one email per line, e.g.&#10;someone@delaware.gov&#10;@delaware.gov"></textarea>
+            </div>
+            <div>
+              <h3>Distribution / Extra Emails</h3>
+              <p style="margin:0 0 6px;color:var(--text-muted);font-size:12.5px;">
+                Optional supervisor or shared mailbox addresses always included on the daily schedule email, in addition to technicians.
+              </p>
+              <textarea id="distribution-emails-text" class="dist-textarea" placeholder="one email per line, e.g.&#10;supervisor@example.com&#10;shared.mailbox@example.com"></textarea>
+            </div>
+          </div>
+
+          <h3 style="margin-top:16px;">Auto-Dispatch Schedule (5:00 PM weekday send)</h3>
+          <div class="dispatch-grid">
+            <label class="check-line"><input type="checkbox" id="dispatch-enabled"> Enable automatic weekday send</label>
+            <label class="check-line">Send time <input type="time" id="dispatch-time" value="17:00"></label>
+            <label class="check-line">Time zone
+              <select id="dispatch-timezone">
+                <option value="America/New_York">Eastern (America/New_York)</option>
+                <option value="America/Chicago">Central (America/Chicago)</option>
+                <option value="America/Denver">Mountain (America/Denver)</option>
+                <option value="America/Phoenix">Arizona (America/Phoenix)</option>
+                <option value="America/Los_Angeles">Pacific (America/Los_Angeles)</option>
+              </select>
+            </label>
+            <label class="check-line">Recipients
+              <select id="dispatch-recipient-mode">
+                <option value="all">All active staff</option>
+                <option value="assigned">Only assigned techs</option>
+              </select>
+            </label>
+            <label class="check-line"><input type="checkbox" id="dispatch-email-enabled" checked> Send email</label>
+            <label class="check-line"><input type="checkbox" id="dispatch-sms-enabled"> Send SMS to state phones (needs Twilio)</label>
+          </div>
+          <p style="margin:6px 0 10px;color:var(--text-muted);font-size:12.5px;">
+            The auto-send always covers the <strong>next weekday&rsquo;s</strong> schedule (Friday evening sends Monday&rsquo;s). Daylight saving time is handled automatically.
+          </p>
+
+          <div class="inline-add-row">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-save-email-settings">Save Email &amp; Notification Settings</button>
+            <span id="email-settings-status" style="font-size:12.5px;color:var(--text-muted);"></span>
+          </div>
+
+          <div class="dispatch-now-box">
+            <strong>Send Test / Dispatch Now</strong>
+            <div class="inline-add-row" style="margin-top:6px;">
+              <label class="check-line">Schedule date <input type="date" id="dispatch-now-date"></label>
+              <label class="check-line">Test email to <input type="email" id="dispatch-test-email" placeholder="optional, e.g. your own email" style="min-width:220px;"></label>
+              <button type="button" class="btn btn-sm btn-notify" id="btn-dispatch-now">Send Test / Dispatch Now</button>
+            </div>
+            <p style="margin:6px 0 0;color:var(--text-muted);font-size:12.5px;">
+              With a test email filled in, the schedule is sent only to that address. Leave it blank to send to the real recipients now. Date defaults to the next weekday.
+            </p>
+            <pre id="dispatch-now-result" class="result-box" hidden></pre>
+          </div>
+        </div>
+
+        <!-- Tab Mappings & Class Rules -->
+        <div class="settings-two-col">
+          <div class="panel-card">
+            <h2>Excel Tab Mappings</h2>
+            <p style="margin:0 0 8px;color:var(--text-muted);font-size:13px;">
+              Maps <code>(Production Facility, Tab Name)</code> from DMF-16 workbooks to a plant row. Unmapped tabs prompt you on import and save here automatically.
+            </p>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Facility (B7)</th>
+                  <th>Tab Name</th>
+                  <th>Plant</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="settings-mappings-tbody"></tbody>
+            </table>
+            <div class="inline-add-row">
+              <input type="text" id="new-mapping-facility" placeholder="Facility name" style="flex:1;min-width:120px;">
+              <input type="text" id="new-mapping-tab" placeholder="Tab name" style="flex:1;min-width:100px;">
+              <select id="new-mapping-plant" style="flex:1;min-width:130px;"></select>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-add-mapping">+ Add</button>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h2>Concrete Class Rules</h2>
+            <p style="margin:0 0 8px;color:var(--text-muted);font-size:13px;">
+              Auto-discovered from imported forms. Hide classes you don&rsquo;t schedule (e.g. <code>A Patch</code>) or flag classes for attention.
+            </p>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Concrete Class</th>
+                  <th>Display Rule</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="settings-classes-tbody"></tbody>
+            </table>
+            <div class="inline-add-row">
+              <input type="text" id="new-class-name" placeholder="Class (e.g. A Patch)" style="flex:1;min-width:130px;">
+              <select id="new-class-rule">
+                <option value="show">Show normally</option>
+                <option value="flag">Flag (highlight)</option>
+                <option value="hide">Hide from schedule</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-primary" id="btn-add-class-rule">+ Add Rule</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Data & Backup -->
+        <div class="panel-card">
+          <h2>Data, Backup &amp; Recent Imports</h2>
+          <p style="margin:0 0 10px;color:var(--text-muted);font-size:13px;">
+            Schedules, plants, roster, and settings are shared live with everyone signed in (in Demo mode they are saved only in this browser). Export a JSON backup any time.
+          </p>
+          <div class="action-controls" style="margin-bottom:14px;">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-export-backup">Export Backup (JSON)</button>
+            <input type="file" id="backup-file-input" accept=".json,application/json" hidden>
+            <button type="button" class="btn btn-sm btn-secondary" id="btn-import-backup">Import Backup (JSON)</button>
+            <button type="button" class="btn btn-sm btn-danger" id="btn-reset-data">Reset to Defaults</button>
+          </div>
+          <p style="margin:0 0 10px;color:var(--text-muted);font-size:12.5px;">
+            Backups exported from the standalone Concrete Schedule HTML app (<code>schemaVersion: 1</code>) can be imported here to bring over plants, roster, settings, and schedules.
+          </p>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <h3 style="margin:0;">Recent Imports &amp; Dispatch Log</h3>
+            <button type="button" class="btn btn-sm" id="btn-refresh-logs">Refresh Log</button>
+          </div>
+          <h4 style="margin:10px 0 6px;">Recent Excel Imports (uploads &amp; forwarded emails)</h4>
+          <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Source</th>
+                <th>Filename</th>
+                <th>Sender</th>
+                <th>Schedule Date</th>
+                <th>Orders</th>
+                <th>Status</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody id="settings-history-tbody"></tbody>
+          </table>
+          </div>
+          <h4 style="margin:14px 0 6px;">Recent Email / SMS Dispatch Runs</h4>
+          <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Trigger</th>
+                <th>Schedule Date</th>
+                <th>Status</th>
+                <th>Email</th>
+                <th>SMS</th>
+                <th>Recipients</th>
+                <th>Error</th>
+              </tr>
+            </thead>
+            <tbody id="settings-dispatch-tbody"></tbody>
+          </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 3: HELP / SETUP
+         ========================================================= -->
+    <section id="view-help" class="view-section">
+      <div class="panel-card help-content">
+        <h2>Help &amp; Daily Workflow</h2>
+        <p>
+          This is the shared Concrete Section Daily Schedule. Everyone who signs in sees the same schedule, plants, and Concrete Roster, and changes show up for others automatically.
+        </p>
+        <h3>Daily workflow</h3>
+        <ol>
+          <li>Forwarded DMF-16 emails are imported automatically once email intake is set up (see the README setup guide). You can also drag and drop the Excel attachments onto the Daily Schedule page, or click <strong>Pick Excel Files</strong>.</li>
+          <li>Review the Import window: confirm the schedule date (defaults to the date on the form) and map any new tabs to a plant. The mapping is remembered.</li>
+          <li>Fill in <strong>Leave Time</strong>, <strong>Personnel</strong> (pick techs from the Concrete Roster; their default vehicle fills in), <strong>Vehicle</strong>, and <strong>Comments</strong>.</li>
+          <li>Click <strong>Print Sheet</strong> for the 3-ring binder page, or <strong>Notify / Email Staff</strong> to preview and send.</li>
+          <li>If auto-send is enabled, the next weekday&rsquo;s schedule goes out automatically at the time set in Settings.</li>
+        </ol>
+        <h3>Re-importing</h3>
+        <p>
+          Importing the same plant tab for the same date again replaces only that tab&rsquo;s imported orders and DMF-16 notes. Leave Time, Personnel, Vehicle, manual orders, hidden orders, and Comments are kept.
+        </p>
+        <h3>Settings</h3>
+        <p>
+          Plants, the Concrete Roster (with emails and state phones), tab mappings, concrete class rules, allowed forwarders, distribution emails, and the auto-dispatch schedule are all edited under <strong>Settings &amp; Roster</strong>.
+        </p>
+        <h3>Moving data from the standalone HTML app</h3>
+        <p>
+          In the standalone app, go to Settings and click <strong>Export Backup (JSON)</strong>. Then in this app go to Settings &amp; Roster and click <strong>Import Backup (JSON)</strong>.
+        </p>
+        <h3>Connection</h3>
+        <p id="help-connection-info"></p>
+        <button type="button" class="btn btn-sm" id="btn-change-connection">Change Supabase Connection / Switch to Demo Mode</button>
+      </div>
+    </section>
+
+  <!-- Import Review & Tab Mapping Modal -->
+  <div class="modal-backdrop" id="import-modal" role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
+    <div class="modal-card">
+      <h2 id="import-modal-title">Confirm Import &amp; Target Schedule Date</h2>
+      <p style="margin:0 0 12px;font-size:13px;color:var(--text-muted);">
+        DMF-16 forms are submitted the weekday before production. Confirm or adjust the target schedule date below (defaults to the date on the form), and map any unrecognized tabs.
+      </p>
+      <div id="import-modal-body"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="btn-import-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-import-confirm">Import into Schedule</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notify / Email Staff Modal -->
+  <div class="modal-backdrop" id="notify-modal" role="dialog" aria-modal="true" aria-labelledby="notify-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="notify-head">
+        <h2 id="notify-modal-title">Notify / Email Staff</h2>
+        <button type="button" class="banner-close" id="btn-notify-close" aria-label="Close">&times;</button>
+      </div>
+      <div id="notify-modal-body"></div>
+      <div class="modal-actions notify-actions">
+        <span id="notify-status" class="notify-status"></span>
+        <a class="btn btn-primary" id="btn-notify-outlook" href="#">Open in Outlook</a>
+        <button type="button" class="btn btn-secondary" id="btn-notify-copy">Copy Email Text</button>
+        <button type="button" class="btn btn-notify" id="btn-notify-send-now">Send Now</button>
+        <button type="button" class="btn" id="btn-notify-copy-texts">Copy Per-Tech Texts</button>
+        <button type="button" class="btn" id="btn-notify-done">Close</button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

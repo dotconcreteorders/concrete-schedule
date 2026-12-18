@@ -1,0 +1,12 @@
+ran 001_initial_schema.sql
+ran 001_initial_schema.sql
+plants: Heritage - Wilmington|"", Heritage - Middletown|"", Heritage - Dover|"", Heritage - Seaford|"", Heritage - Lincoln|"", Heritage - Avondale|""
+mappings: 6
+settings: [{"recipient_mode":"all","dispatch_time":"17:00","dispatch_timezone":"America/New_York","dispatch_enabled":false}]
+RLS: app_settings=true, class_rules=true, daily_schedules=true, dispatch_logs=true, import_logs=true, plants=true, roster_techs=true, roster_vehicles=true, schedule_orders=true, schedule_plant_rows=true, tab_mappings=true
+policies: 11
+realtime tables: 11
+anon select blocked: permission denied for table plants
+authenticated sees plants: 6
+updated_by default: [{"updated_by":"11111111-1111-1111-1111-111111111111"}]
+002 expected to fail without pg_cron/pg_net in pglite: extension "pg_cron" is not available
